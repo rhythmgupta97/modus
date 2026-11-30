@@ -1,7 +1,5 @@
 name: Build APK
 on:
-  push:
-    branches: [main, master]
   workflow_dispatch:
 jobs:
   apk:
@@ -13,7 +11,17 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - run: npm install
+      - run: npm run build
       - run: npx cap add android
+      - name: Generate alarm sound
+        run: |
+          mkdir -p android/app/src/main/res/raw
+          python3 - <<'PY'
+          import wave,struct,math
+          r=16000
+          d=b''.join(struct.pack('<h',int(26000*math.sin(2*math.pi*(880 if int(i/r/.8)%2==0 else 1175)*i/r))) if (i/r)%.8<.4 else struct.pack('<h',0) for i in range(r*25))
+          w=wave.open('android/app/src/main/res/raw/alarm.wav','wb');w.setnchannels(1);w.setsampwidth(2);w.setframerate(r);w.writeframes(d);w.close()
+          PY
       - name: Add alarm and notification permissions
         run: |
           M=android/app/src/main/AndroidManifest.xml
