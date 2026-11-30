@@ -33,7 +33,7 @@ function draw(){
  if(DB.tab=='a'){
   const nx=DB.a.filter(a=>a.on).map(a=>a.t).sort()[0];
   h=`<h1>Wake up<br>on purpose.</h1><p class=s>The alarm repeats until you solve a puzzle in the app. No snoozing your way out.</p><div class=card style="text-align:center"><div class=tm>${nx||'--:--'}</div><div class=m>next alarm</div></div>`;
-  h+=DB.a.map(a=>`<div class=card><div class=row><div class=sp><div class=tm style="font-size:34px">${a.t}</div><div class=m>${esc(a.label)}<br>${a.days.length==7?'Every day':a.days.map(d=>DAYS[d]).join(' ')}</div></div><div class="tg ${a.on?'on':''}" data-tg="${a.id}"></div><button class=ghost data-del="a:${a.id}">✕</button></div></div>`).join('');
+  h+=DB.a.map(a=>`<div class=card data-edit="${a.id}" role=button tabindex=0><div class=row><div class=sp><div class=tm style="font-size:34px">${a.t}</div><div class=m>${esc(a.label)}<br>${(a.days||[]).length==7?'Every day':(a.days||[]).map(d=>DAYS[d]).join(' ')}</div><div class=m style="margin-top:6px">Tap to edit</div></div><div class="tg ${a.on?'on':''}" data-tg="${a.id}"></div><button class=ghost data-del="a:${a.id}">✕</button></div></div>`).join('');
  }
  $('#app').innerHTML=h;
 }
@@ -44,12 +44,24 @@ const sel=()=>[...document.querySelectorAll('.sel')].map(e=>e.dataset.v);
 function add(){
  if(DB.tab=='h')sheet('New habit',`<div>${SUG.map((s,i)=>`<span class=chip data-sg="${i}">${s[0]} ${s[1]}</span>`).join('')}</div><label>Emoji</label><input id=fe value="✨"><label>Habit</label><input id=fn placeholder="Your own habit"><label>Tiny 2-minute version</label><input id=ft><label>If I skip, I owe (stake)</label><input id=fs placeholder="e.g. 20 push-ups, no phone tonight"><label>Daily reminder (optional)</label><input id=fm type=time>`,()=>{if(!$('#fn').value)return false;DB.h.push({id:uid(),e:$('#fe').value,n:$('#fn').value,tiny:$('#ft').value,stake:$('#fs').value,time:$('#fm').value,log:{}});save()});
  if(DB.tab=='b')sheet('Habit to quit',`<div>${BSUG.map((s,i)=>`<span class=chip data-bs="${i}">${s[0]} ${s[1]}</span>`).join('')}</div><label>Emoji</label><input id=fe value="🛑"><label>Habit</label><input id=fn><label>What triggers it?</label><div>${CUES.map(c=>`<span class="chip" data-v="${c}" data-tg2>${c}</span>`).join('')}</div><label>Usual time it happens</label><input id=fm type=time value="22:00"><label>Do this instead</label><input id=fs value="Drink water and walk for 5 minutes">`,()=>{if(!$('#fn').value)return false;DB.b.push({id:uid(),e:$('#fe').value,n:$('#fn').value,cues:sel(),time:$('#fm').value,swap:$('#fs').value,last:Date.now(),r:0,slips:[]});save()});
- if(DB.tab=='a')sheet('New alarm',`<label>Time</label><input id=ft type=time value="06:30"><label>Days</label><div>${DAYS.map((d,i)=>`<span class="chip sel" data-v="${i}" data-tg2>${d}</span>`).join('')}</div><label>Morning routine (tap to add)</label><div>${['🚶 Walk','🏃 Run','🧘 Meditate','💪 Exercise','💧 Water'].map(c=>`<span class=chip data-v="${c}" data-ro>${c}</span>`).join('')}</div><label>Label</label><input id=fn value="Get up and go"><p class=m>Rings 3 times, 3 minutes apart, until you solve the puzzle.</p>`,()=>{const days=[...document.querySelectorAll('[data-tg2].sel')].map(e=>+e.dataset.v);DB.a.push({id:uid(),t:$('#ft').value||'06:30',days,label:$('#fn').value,on:true});save()});
+ if(DB.tab=='a')alarmSheet();
 }
-document.addEventListener('click',e=>{const d=e.target.closest('[data-t],[data-del],[data-tg],[data-r],[data-s],[data-u],[data-sg],[data-bs],[data-tg2],[data-ro]');if(!d)return;const D=d.dataset;vib(15);
+function alarmSheet(existing=null){
+ const a=existing||{t:'06:30',days:[0,1,2,3,4,5,6],label:'Get up and go',on:true};
+ const daySet=new Set(a.days||[]);
+ sheet(existing?'Edit alarm':'New alarm',`<label>Time</label><input id=ft type=time value="${esc(a.t||'06:30')}"><label>Days</label><div>${DAYS.map((d,i)=>`<span class="chip ${daySet.has(i)?'sel':''}" data-v="${i}" data-tg2>${d}</span>`).join('')}</div><label>Morning routine (tap to add)</label><div>${['🚶 Walk','🏃 Run','🧘 Meditate','💪 Exercise','💧 Water'].map(c=>`<span class=chip data-v="${c}" data-ro>${c}</span>`).join('')}</div><label>Label</label><input id=fn value="${esc(a.label||'Get up and go')}"><p class=m>Rings 3 times, 3 minutes apart, until you solve the puzzle. Tap an existing alarm to edit it.</p>`,()=>{
+  const time=$('#ft').value,days=[...document.querySelectorAll('[data-tg2].sel')].map(e=>+e.dataset.v),label=$('#fn').value.trim();
+  if(!time){toast('Choose an alarm time first.');return false}if(!days.length){toast('Select at least one day.');return false}
+  if(existing){existing.t=time;existing.days=days;existing.label=label||'Wake up'}else DB.a.push({id:uid(),t:time,days,label:label||'Get up and go',on:true});
+  save();
+ });
+}
+
+document.addEventListener('click',e=>{const d=e.target.closest('[data-t],[data-del],[data-tg],[data-edit],[data-r],[data-s],[data-u],[data-sg],[data-bs],[data-tg2],[data-ro]');if(!d)return;const D=d.dataset;vib(15);
  if(D.t){DB.tab=D.t;draw()}
  else if(D.del){const[k,i]=D.del.split(':');if(confirm('Remove this?')){DB[k]=DB[k].filter(x=>x.id!=i);save()}}
  else if(D.tg){const a=DB.a.find(x=>x.id==D.tg);a.on=!a.on;save()}
+ else if(D.edit){const a=DB.a.find(x=>x.id==D.edit);if(a)alarmSheet(a)}
  else if(D.r){DB.b.find(x=>x.id==D.r).r++;save();boom()}
  else if(D.s){const b=DB.b.find(x=>x.id==D.s);b.last=Date.now();b.slips.push(new Date().getHours());b.r=b.r||0;save();toast('Reset to day 0. Look at the trigger, not yourself.')}
  else if(D.u)urge();
@@ -61,7 +73,7 @@ document.addEventListener('click',e=>{const d=e.target.closest('[data-t],[data-d
 $('#fab').onclick=add;
 let ht;document.addEventListener('pointerdown',e=>{const d=e.target.closest('[data-hold]');if(!d)return;d.classList.add('go');vib(30);ht=setTimeout(()=>{const x=DB.h.find(h=>h.id==d.dataset.hold);x.log[dk(0)]=1;vib([60,40,120]);save();boom()},1200)});
 ['pointerup','pointercancel','pointerleave'].forEach(v=>document.addEventListener(v,e=>{clearTimeout(ht);document.querySelectorAll('.hold.go').forEach(h=>h.classList.remove('go'))}));
-function toast(m){$('#ov').innerHTML=`<div class=ov><h2>${m}</h2><button class=pri style="max-width:240px" onclick="$('#ov').innerHTML=''">Okay</button></div>`}
+function toast(m,showExactSettings=false){$('#ov').innerHTML=`<div class=ov><h2>${m}</h2>${showExactSettings?'<button class=pri style="max-width:280px" id=exactSettings>Allow exact alarms</button>':''}<button class=pri style="max-width:240px" id=toastClose>Okay</button></div>`;$('#toastClose').onclick=()=>$('#ov').innerHTML='';if(showExactSettings)$('#exactSettings').onclick=async()=>{try{await LN.changeExactNotificationSetting()}catch(e){console.error(e);toast('Could not open exact-alarm settings. Open Android Settings → Apps → HabitForge → Alarms & reminders.')}}}
 function urge(){let n=60;$('#ov').innerHTML=`<div class=ov><h2>Ride the urge</h2><p class=m>Urges peak and fade in about 60 seconds. Breathe with the circle.</p><div class=br></div><div class=tm id=cd>60</div><button class=pri style="max-width:240px" onclick="clearInterval(window.ui);$('#ov').innerHTML=''">I am okay now</button></div>`;window.ui=setInterval(()=>{n--;$('#cd').textContent=n;if(!n){clearInterval(window.ui);boom();toast('You outlasted it. 💪')}},1000)}
 function boom(){const c=$('#cv'),x=c.getContext('2d');c.width=innerWidth;c.height=innerHeight;const P=[...Array(90)].map(()=>({x:innerWidth/2,y:innerHeight*.6,vx:(Math.random()-.5)*14,vy:-Math.random()*16-4,c:`hsl(${Math.random()*360},90%,60%)`,s:4+Math.random()*5}));let f=0;(function t(){x.clearRect(0,0,c.width,c.height);P.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.5;x.fillStyle=p.c;x.fillRect(p.x,p.y,p.s,p.s)});if(f++<90)requestAnimationFrame(t);else x.clearRect(0,0,c.width,c.height)})()}
 let au,bt;
@@ -71,7 +83,14 @@ function ring(ids,label){const a=1+Math.floor(Math.random()*8),b=2+Math.floor(Ma
  $('#go').onclick=()=>{if(+$('#an').value==ans){clearInterval(bt);if(NAT){const m=Math.floor(Date.now()/6e4);if(ids&&ids.length)LN.cancel({notifications:ids.map(id=>({id}))}).catch(()=>{});}$('#ov').innerHTML='';boom()}else{$('#rg').classList.remove('shake');void $('#rg').offsetWidth;$('#rg').classList.add('shake');vib(200)}}}
 async function sync(){if(!NAT)return;try{
  const pr=await LN.requestPermissions();
- if(pr.display!=='granted'){toast('Notifications are blocked. Turn them on in Android Settings > Apps > HabitForge > Notifications.');return}
+ if(pr.display!=='granted'){toast('Notifications are blocked. Turn them on in Android Settings → Apps → HabitForge → Notifications.');return}
+ if(DB.a.some(a=>a.on)){
+  const exact=await LN.checkExactNotificationSetting();
+  if(exact.exact_alarm!=='granted'){
+   toast('Exact alarms are not allowed. Android may delay or miss your Wake alarm until you enable Alarms & reminders for HabitForge.',true);
+   return;
+  }
+ }
  try{await LN.deleteChannel({id:'hf'})}catch(e){}
  try{await LN.deleteChannel({id:'alarm2'})}catch(e){}
  await LN.createChannel({id:'alarm2',name:'HabitForge Alarms',importance:5,sound:'alarm.wav',vibration:true,visibility:1,lights:true});
@@ -100,5 +119,5 @@ async function sync(){if(!NAT)return;try{
  if(N.length)await LN.schedule({notifications:N});
  }catch(e){console.error('HabitForge notification scheduling failed:',e);toast('Could not schedule notifications. Check notification and alarm permissions in Android Settings.')}
 }
-if(NAT){const f=e=>{const x=(e.notification||e).extra;if(x&&x.alarm)ring(x.ids,x.label)};LN.addListener('localNotificationActionPerformed',f);LN.addListener('localNotificationReceived',f)}
+if(NAT){let activeAlarmKey='';const f=e=>{const n=e.notification||e,x=n.extra||n.data;if(x&&x.alarm){const key=(x.ids||[]).join(',')+'|'+(x.label||'');if(activeAlarmKey!==key){activeAlarmKey=key;ring(x.ids,x.label)}}};LN.addListener('localNotificationActionPerformed',f);LN.addListener('localNotificationReceived',f)}
 draw();sync();
