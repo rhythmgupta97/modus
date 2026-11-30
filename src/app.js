@@ -68,14 +68,37 @@ let au,bt;
 function ring(ids,label){const a=1+Math.floor(Math.random()*8),b=2+Math.floor(Math.random()*8),c=Math.floor(Math.random()*20),ans=a*b+c;
  $('#ov').innerHTML=`<div class=ov id=rg><div class=em style="font-size:70px">⏰</div><h1>${esc(label||'Wake up')}</h1><p class=s>Solve it to stop the alarm</p><div class=tm>${a} × ${b} + ${c}</div><input id=an type=number inputmode=numeric style="max-width:200px;text-align:center;font-size:24px"><button class=pri style="max-width:240px" id=go>Stop alarm</button></div>`;
  try{au=au||new AudioContext();bt=setInterval(()=>{const o=au.createOscillator();o.connect(au.destination);o.frequency.value=880;o.start();o.stop(au.currentTime+.25);vib(300)},700)}catch(e){}
- $('#go').onclick=()=>{if(+$('#an').value==ans){clearInterval(bt);if(NAT){const m=Math.floor(Date.now()/6e4);LN.cancel({notifications:[...Array(14)].map((_,i)=>({id:m-3+i}))}).catch(()=>{});LN.removeAllDeliveredNotifications().catch(()=>{})}$('#ov').innerHTML='';boom()}else{$('#rg').classList.remove('shake');void $('#rg').offsetWidth;$('#rg').classList.add('shake');vib(200)}}}
+ $('#go').onclick=()=>{if(+$('#an').value==ans){clearInterval(bt);if(NAT){const m=Math.floor(Date.now()/6e4);if(ids&&ids.length)LN.cancel({notifications:ids.map(id=>({id}))}).catch(()=>{});}$('#ov').innerHTML='';boom()}else{$('#rg').classList.remove('shake');void $('#rg').offsetWidth;$('#rg').classList.add('shake');vib(200)}}}
 async function sync(){if(!NAT)return;try{
- const pr=await LN.requestPermissions();if(pr.display!=='granted'){toast('Notifications are blocked. Turn them on in Android Settings > Apps > HabitForge > Notifications.');return}try{await LN.deleteChannel({id:'hf'})}catch(e){}await LN.createChannel({id:'alarm2',name:'Alarms',importance:5,sound:'alarm.wav',vibration:true,visibility:1,lights:true});await LN.createChannel({id:'nudge',name:'Nudges',importance:4,vibration:true});
+ const pr=await LN.requestPermissions();
+ if(pr.display!=='granted'){toast('Notifications are blocked. Turn them on in Android Settings > Apps > HabitForge > Notifications.');return}
+ try{await LN.deleteChannel({id:'hf'})}catch(e){}
+ try{await LN.deleteChannel({id:'alarm2'})}catch(e){}
+ await LN.createChannel({id:'alarm2',name:'HabitForge Alarms',importance:5,sound:'alarm.wav',vibration:true,visibility:1,lights:true});
+ await LN.createChannel({id:'nudge',name:'HabitForge Reminders',importance:4,vibration:true});
  const p=await LN.getPending();if(p.notifications.length)await LN.cancel({notifications:p.notifications.map(n=>({id:n.id}))});
- const N=[];let id=1;const sp=t=>t.split(':').map(Number);
- DB.a.filter(a=>a.on).forEach(a=>{const[H,M]=sp(a.t);a.days.forEach(w=>N.push({id:id++,title:'⏰ '+a.label,body:'Time to get up. Open HabitForge to stop the alarm.',schedule:{on:{weekday:w+1,hour:H,minute:M},allowWhileIdle:true},channelId:'alarm2',extra:{alarm:1,label:a.label}}));for(let d=0;d<7;d++){const t=new Date();t.setDate(t.getDate()+d);t.setHours(H,M,0,0);if(!a.days.includes(t.getDay())||t<=new Date())continue;[3,6].forEach(o=>{const at=new Date(t.getTime()+o*6e4);N.push({id:Math.floor(at/6e4),title:'⏰ Still in bed?',body:'Open HabitForge and solve the puzzle to stop this.',schedule:{at,allowWhileIdle:true},channelId:'alarm2',extra:{alarm:1,label:a.label}})})}});
+ const N=[];let id=100;const sp=t=>t.split(':').map(Number);
+ // Schedule the next seven days as individual alarm events. Each alarm has three
+ // notifications (0, 3 and 6 minutes); solving the puzzle cancels that alarm's remaining pair.
+ DB.a.filter(a=>a.on).forEach(a=>{
+  const[H,M]=sp(a.t);
+  for(let d=0;d<7;d++){
+   const t=new Date();t.setDate(t.getDate()+d);t.setHours(H,M,0,0);
+   if(!a.days.includes(t.getDay())||t<=new Date())continue;
+   const ids=[id,id+1,id+2];
+   [0,3,6].forEach((o,i)=>N.push({
+    id:ids[i],title:i?'⏰ Still in bed?':'⏰ '+a.label,
+    body:i?'Open HabitForge and solve the puzzle to stop this.':'Time to get up. Solve the puzzle to stop the alarm.',
+    schedule:{at:new Date(t.getTime()+o*6e4),allowWhileIdle:true},
+    channelId:'alarm2',extra:{alarm:1,ids,label:a.label}
+   }));
+   id+=3;
+  }
+ });
  DB.h.filter(h=>h.time).forEach(h=>{const[H,M]=sp(h.time);N.push({id:id++,title:h.e+' '+h.n,body:'Start tiny: '+(h.tiny||'just begin'),schedule:{on:{hour:H,minute:M},allowWhileIdle:true},channelId:'nudge'})});
  DB.b.forEach(b=>{const[H,M]=sp(nudge(b));N.push({id:id++,title:'🛑 Danger zone: '+b.n,body:'Instead: '+b.swap,schedule:{on:{hour:H,minute:M},allowWhileIdle:true},channelId:'nudge'})});
- if(N.length)await LN.schedule({notifications:N})}catch(e){console.log(e)}}
+ if(N.length)await LN.schedule({notifications:N});
+ }catch(e){console.error('HabitForge notification scheduling failed:',e);toast('Could not schedule notifications. Check notification and alarm permissions in Android Settings.')}
+}
 if(NAT){const f=e=>{const x=(e.notification||e).extra;if(x&&x.alarm)ring(x.ids,x.label)};LN.addListener('localNotificationActionPerformed',f);LN.addListener('localNotificationReceived',f)}
 draw();sync();
