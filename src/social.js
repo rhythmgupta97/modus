@@ -1,4 +1,5 @@
 import {FirebaseAuthentication} from '@capacitor-firebase/authentication';
+import {MailComposer} from '@capawesome/capacitor-mail-composer';
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
 import 'firebase/compat/firestore';
@@ -9,8 +10,8 @@ const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
 const SUPPORT_EMAIL = 'rhythmgupta97@gmail.com';
 const MAX_SCREENSHOTS = 3;
-const MAX_SCREENSHOT_SIZE = 5 * 1024 * 1024;
-const MAX_ATTACHMENTS_SIZE = 10 * 1024 * 1024;
+const MAX_SCREENSHOT_SIZE = 2 * 1024 * 1024;
+const MAX_ATTACHMENTS_SIZE = 4 * 1024 * 1024;
 const diagnostics = [];
 let auth = null;
 let db = null;
@@ -353,7 +354,7 @@ document.addEventListener('click', event => {
 });
 
 function openSupport() {
-  $('#sh').innerHTML = `<div class=bd id=hfBackdrop><div class=sx><h2>Contact support</h2><p class=m>Send feedback, a suggestion, or report a problem to ${SUPPORT_EMAIL}.</p><label>What can we help with?</label><select id=hfSupportType><option>Feedback</option><option>Suggestion</option><option>Report an issue</option></select><label>Details</label><textarea id=hfSupportMessage maxlength=4000 placeholder="Tell us what happened or what could be better"></textarea><label>Screenshots (up to 3 files, 5 MB each)</label><input id=hfScreenshots type=file accept="image/*" multiple><p class=m id=hfFileStatus>No screenshots selected. Diagnostic logs will be included.</p><button class=pri id=hfSupport>Continue to email</button><button class=ghost id=hfCancel>Cancel</button></div></div>`;
+  $('#sh').innerHTML = `<div class=bd id=hfBackdrop><div class=sx><h2>Contact support</h2><p class=m>Send feedback, a suggestion, or report a problem to ${SUPPORT_EMAIL}.</p><label>What can we help with?</label><select id=hfSupportType><option>Feedback</option><option>Suggestion</option><option>Report an issue</option></select><label>Details</label><textarea id=hfSupportMessage maxlength=4000 placeholder="Tell us what happened or what could be better"></textarea><label>Screenshots (up to 3 files, 2 MB each)</label><input id=hfScreenshots type=file accept="image/*" multiple><p class=m id=hfFileStatus>No screenshots selected. Diagnostic logs will be included.</p><button class=pri id=hfSupport>Continue to email</button><button class=ghost id=hfCancel>Cancel</button></div></div>`;
   $('#hfBackdrop').onclick = event => { if (event.target.id === 'hfBackdrop') closeSheet(); };
   $('#hfCancel').onclick = closeSheet;
   $('#hfScreenshots').onchange = event => {
@@ -361,7 +362,7 @@ function openSupport() {
     const total = files.reduce((sum, file) => sum + file.size, 0);
     if (files.length > MAX_SCREENSHOTS || files.some(file => !file.type.startsWith('image/')) || files.some(file => file.size > MAX_SCREENSHOT_SIZE) || total > MAX_ATTACHMENTS_SIZE) {
       event.target.value = '';
-      $('#hfFileStatus').textContent = 'Choose up to 3 images. Each must be 5 MB or less (10 MB total).';
+      $('#hfFileStatus').textContent = 'Choose up to 3 images. Each must be 2 MB or less (4 MB total).';
       return;
     }
     $('#hfFileStatus').textContent = files.length ? `${files.length} screenshot${files.length === 1 ? '' : 's'} selected (${(total / 1024 / 1024).toFixed(1)} MB).` : 'No screenshots selected. Diagnostic logs will be included.';
@@ -373,28 +374,57 @@ async function submitSupport() {
   if (!message) return toast('Add a few details so we can help.');
   const screenshots = [...$('#hfScreenshots').files];
   if (screenshots.length > MAX_SCREENSHOTS || screenshots.some(file => file.size > MAX_SCREENSHOT_SIZE) || screenshots.reduce((sum, file) => sum + file.size, 0) > MAX_ATTACHMENTS_SIZE) {
-    return toast('Screenshots exceed the attachment limits. Choose up to 3 images, 5 MB each and 10 MB total.');
+    return toast('Screenshots exceed the attachment limits. Choose up to 3 images, 2 MB each and 4 MB total.');
   }
   const category = $('#hfSupportType').value;
   const user = auth?.currentUser;
   const body = `${message}\n\n---\nCategory: ${category}\nUser ID: ${user?.uid || 'not signed in'}\nApp version: 1.0.0`;
   const logText = diagnostics.slice(-200).join('\n') || 'No diagnostic errors captured in this session.';
-  const files = [
-    new File([logText], 'habitforge-diagnostics.txt', {type: 'text/plain'}),
-    ...screenshots
-  ];
-  closeSheet();
+  const logFile = new File([logText], 'habitforge-diagnostics.txt', {type: 'text/plain'});
+  const files = [logFile, ...screenshots];
+  if (window.HF_NATIVE) {
+    try {
+      const {canCompose} = await MailComposer.canComposeMail();
+      if (!canCompose) return toast('No email app is configured on this device.');
+      const attachments = await Promise.all(files.map(async file => ({
+        name: file.name,
+        data: await fileToBase64(file)
+      })));
+      closeSheet();
+      await MailComposer.composeMail({
+        to: [SUPPORT_EMAIL],
+        subject: `HabitForge ${category}`,
+        body,
+        attachments
+      });
+      return;
+    } catch (error) {
+      logDiagnostic(`Opening support email failed: ${error.message}`);
+      return toast('Could not open an email composer. Check that an email app is installed and try again.');
+    }
+  }
   if (navigator.share && navigator.canShare?.({files})) {
     try {
       await navigator.share({title: `HabitForge ${category}`, text: `To: ${SUPPORT_EMAIL}\n\n${body}`, files});
+      closeSheet();
       return;
     } catch (error) {
       if (error.name === 'AbortError') return;
       logDiagnostic(`Support share failed: ${error.message}`);
     }
   }
+  closeSheet();
   const mailBody = `${body}\n\n--- Recent diagnostic logs ---\n${logText.slice(-12000)}${screenshots.length ? '\n\nYour email app does not support automatic attachment from this app. Please attach the selected screenshots manually.' : ''}`;
   window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`HabitForge ${category}`)}&body=${encodeURIComponent(mailBody)}`;
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+    reader.onerror = () => reject(reader.error || new Error('Could not read attachment.'));
+    reader.readAsDataURL(file);
+  });
 }
 
 function initSocial() {
