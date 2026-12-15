@@ -1,7 +1,8 @@
 import {Capacitor} from '@capacitor/core';
 import {LocalNotifications as LN} from '@capacitor/local-notifications';
+import {initSocial, renderSocialFeed} from './social.js';
 
-const $=s=>document.querySelector(s),NAT=Capacitor.isNativePlatform();window.$=$;
+const $=s=>document.querySelector(s),NAT=Capacitor.isNativePlatform();window.$=$;window.HF_NATIVE=NAT;
 const dk=o=>new Date(Date.now()-o*864e5-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
 const DB=JSON.parse(localStorage.hf||'null')||{h:[],b:[],a:[],tab:'h'};
 const uid=()=>Math.random().toString(36).slice(2,8),vib=n=>navigator.vibrate&&navigator.vibrate(n);
@@ -13,7 +14,7 @@ const BSUG=[['📱','Doomscrolling'],['🚬','Smoking'],['🍟','Junk food'],['�
 const CUES=['Boredom','Stress','After meals','Late at night','Phone in bed','Loneliness','Friends'];
 const DAYS=['S','M','T','W','T','F','S'];
 function draw(){
- $('#nav').innerHTML=[['h','🔥','Build'],['b','🛑','Quit'],['a','⏰','Wake']].map(([k,i,n])=>`<button class="${DB.tab==k?'on':''}" data-t="${k}"><b>${i}</b>${n}</button>`).join('');
+ $('#nav').innerHTML=[['h','🔥','Build'],['b','🛑','Quit'],['a','⏰','Wake'],['s','🌐','Social']].map(([k,i,n])=>`<button class="${DB.tab==k?'on':''}" data-t="${k}"><b>${i}</b>${n}</button>`).join('');
  let h='';const T=dk(0);
  if(DB.tab=='h'){
   const d=DB.h.filter(x=>x.log[T]).length,p=DB.h.length?d/DB.h.length:0;
@@ -21,6 +22,7 @@ function draw(){
   <div class=card><svg class=ring width=150 height=150 viewBox="0 0 120 120"><circle cx=60 cy=60 r=54 fill=none stroke="#ffffff18" stroke-width=10 /><circle cx=60 cy=60 r=54 fill=none stroke=url(#g) stroke-width=10 stroke-linecap=round stroke-dasharray=339.3 stroke-dashoffset="${339.3*(1-p)}" transform="rotate(-90 60 60)" style="transition:stroke-dashoffset 1s"/><defs><linearGradient id=g><stop offset=0 stop-color="#7cffb2"/><stop offset=1 stop-color="#b388ff"/></linearGradient></defs><text x=60 y=68 text-anchor=middle>${d}/${DB.h.length}</text></svg><p class=m style="text-align:center">done today</p></div>`;
   h+=DB.h.map(x=>{const s=streak(x.log),dn=x.log[T];return `<div class=card><div class=row><span class=em>${x.e}</span><div class=sp><b>${esc(x.n)}</b><div class=m>Start tiny: ${esc(x.tiny||'just begin')}${x.time?' · '+x.time:''}</div></div><span>🔥${s}</span><button class=ghost data-del="h:${x.id}">✕</button></div>
   ${dn?'<div class="hold ok"><span>✓ Locked in for today</span></div>':`<div class=hold data-hold="${x.id}"><i></i><span>Hold to commit</span></div>`}
+  ${dn?`<button class=ghost data-share="h:${x.id}">Share achievement</button>`:`<button class=ghost data-share="h:${x.id}">Share habit</button>`}
   ${!dn&&s?`<div class=warn>⚠ Skip today and your ${s}-day streak dies.${x.stake?' You owe: '+esc(x.stake):''}</div>`:''}</div>`}).join('')||'<div class=card>No habits yet. Tap + and pick one. Smaller is better.</div>';
  }
  if(DB.tab=='b'){
@@ -28,14 +30,17 @@ function draw(){
   h+=DB.b.map(x=>{const cl=Math.floor((Date.now()-x.last)/864e5),mode=hrMode(x),ins=mode!=null?`You slip most around ${mode}:00. Your nudge now fires at ${nudge(x)}.`:'Log slips and I will learn your danger hour.';
   return `<div class=card><div class=row><span class=em>${x.e}</span><div class=sp><b>${esc(x.n)}</b><div class=m>Triggers: ${x.cues.join(', ')||'none set'}</div></div><button class=ghost data-del="b:${x.id}">✕</button></div>
   <div class=row style="margin:10px 0"><span class=big>${cl}</span><span class=m>clean days<br>${x.r||0} urges beaten</span></div><div class=m>Instead: ${esc(x.swap)}</div><div class=m style="margin-top:6px">🧠 ${ins}</div>
-  <div class=row style="margin-top:10px"><button class=ghost data-r="${x.id}">💪 Resisted</button><button class=ghost data-s="${x.id}">😞 Slipped</button><button class=ghost data-u="${x.id}">🆘 Urge</button></div></div>`}).join('')||'<div class=card>Nothing to quit yet. Tap + to name the habit and its triggers.</div>';
+  <div class=row style="margin-top:10px"><button class=ghost data-r="${x.id}">💪 Resisted</button><button class=ghost data-s="${x.id}">😞 Slipped</button><button class=ghost data-u="${x.id}">🆘 Urge</button></div><button class=ghost data-share="b:${x.id}">Share habit</button></div>`}).join('')||'<div class=card>Nothing to quit yet. Tap + to name the habit and its triggers.</div>';
  }
  if(DB.tab=='a'){
   const nx=DB.a.filter(a=>a.on).map(a=>a.t).sort()[0];
   h=`<h1>Wake up<br>on purpose.</h1><p class=s>The alarm repeats until you solve a puzzle in the app. No snoozing your way out.</p><div class=card style="text-align:center"><div class=tm>${nx||'--:--'}</div><div class=m>next alarm</div></div>`;
   h+=DB.a.map(a=>`<div class=card data-edit="${a.id}" role=button tabindex=0><div class=row><div class=sp><div class=tm style="font-size:34px">${a.t}</div><div class=m>${esc(a.label)}<br>${(a.days||[]).length==7?'Every day':(a.days||[]).map(d=>DAYS[d]).join(' ')}</div><div class=m style="margin-top:6px">Tap to edit</div></div><div class="tg ${a.on?'on':''}" data-tg="${a.id}"></div><button class=ghost data-del="a:${a.id}">✕</button></div></div>`).join('');
  }
- $('#app').innerHTML=h;
+ if(DB.tab=='s')h=`<h1>HabitForge Social</h1><p class=s>Small steps, shared progress. Sign in to share habits, ideas, and wins.</p><button class=pri data-share-idea>💡 Share an idea</button><div id=social-feed><div class=card>Loading the community…</div></div>`;
+ const user=window.HF&&window.HF.currentUser;
+ $('#app').innerHTML=`<div class=topbar><span class=brand>HabitForge</span><div class=row><button class=ghost data-support>Support</button><button class=ghost data-account>${user?'@'+esc(user.uid.slice(0,8)):'Log in'}</button></div></div>${h}`;
+ if(DB.tab=='s')renderSocialFeed($('#social-feed'));
 }
 const hrMode=b=>{if(b.slips.length<3)return null;const c={};b.slips.forEach(s=>c[s]=(c[s]||0)+1);return +Object.keys(c).sort((x,y)=>c[y]-c[x])[0]};
 const nudge=b=>{const m=hrMode(b);if(m==null)return b.time||'21:00';const t=m*60-15;return String(Math.floor((t+1440)%1440/60)).padStart(2,'0')+':'+String((t%60+60)%60).padStart(2,'0')};
@@ -57,8 +62,12 @@ function alarmSheet(existing=null){
  });
 }
 
-document.addEventListener('click',e=>{const d=e.target.closest('[data-t],[data-del],[data-tg],[data-edit],[data-r],[data-s],[data-u],[data-sg],[data-bs],[data-tg2],[data-ro]');if(!d)return;const D=d.dataset;vib(15);
- if(D.t){DB.tab=D.t;draw()}
+document.addEventListener('click',e=>{const d=e.target.closest('[data-t],[data-del],[data-tg],[data-edit],[data-r],[data-s],[data-u],[data-sg],[data-bs],[data-tg2],[data-ro],[data-share],[data-share-idea],[data-account],[data-support]');if(!d)return;const D=d.dataset;vib(15);
+ if(D.account!==undefined){window.HF.openAccount()}
+ else if(D.support!==undefined){window.HF.openSupport()}
+ else if(D.shareIdea!==undefined){window.HF.composePost('idea','An idea for the community','')}
+ else if(D.share){const[k,id]=D.share.split(':');const item=DB[k].find(x=>x.id==id);if(item){const kind=k=='h'?(item.log[dk(0)]?'achievement':'habit'):'habit';window.HF.composePost(kind,item.n,kind=='achievement'?`I showed up for ${item.n} today. One small step at a time.`:`${item.n}${item.tiny?': '+item.tiny:''}`)}}
+ else if(D.t){DB.tab=D.t;draw()}
  else if(D.del){const[k,i]=D.del.split(':');if(confirm('Remove this?')){DB[k]=DB[k].filter(x=>x.id!=i);save()}}
  else if(D.tg){const a=DB.a.find(x=>x.id==D.tg);a.on=!a.on;save()}
  else if(D.edit){const a=DB.a.find(x=>x.id==D.edit);if(a)alarmSheet(a)}
@@ -71,6 +80,7 @@ document.addEventListener('click',e=>{const d=e.target.closest('[data-t],[data-d
  else if(D.ro!==undefined){d.classList.toggle('sel');const r=[...document.querySelectorAll('[data-ro].sel')].map(x=>x.dataset.v.split(' ')[1]);$('#fn').value=['Get up',...r].join(' → ')}
 });
 $('#fab').onclick=add;
+window.addEventListener('hf-auth-change',draw);
 let ht;document.addEventListener('pointerdown',e=>{const d=e.target.closest('[data-hold]');if(!d)return;d.classList.add('go');vib(30);ht=setTimeout(()=>{const x=DB.h.find(h=>h.id==d.dataset.hold);x.log[dk(0)]=1;vib([60,40,120]);save();boom()},1200)});
 ['pointerup','pointercancel','pointerleave'].forEach(v=>document.addEventListener(v,e=>{clearTimeout(ht);document.querySelectorAll('.hold.go').forEach(h=>h.classList.remove('go'))}));
 function toast(m,showExactSettings=false){$('#ov').innerHTML=`<div class=ov><h2>${m}</h2>${showExactSettings?'<button class=pri style="max-width:280px" id=exactSettings>Allow exact alarms</button>':''}<button class=pri style="max-width:240px" id=toastClose>Okay</button></div>`;$('#toastClose').onclick=()=>$('#ov').innerHTML='';if(showExactSettings)$('#exactSettings').onclick=async()=>{try{await LN.changeExactNotificationSetting()}catch(e){console.error(e);toast('Could not open exact-alarm settings. Open Android Settings → Apps → HabitForge → Alarms & reminders.')}}}
@@ -120,4 +130,4 @@ async function sync(){if(!NAT)return;try{
  }catch(e){console.error('HabitForge notification scheduling failed:',e);toast('Could not schedule notifications. Check notification and alarm permissions in Android Settings.')}
 }
 if(NAT){let activeAlarmKey='';const f=e=>{const n=e.notification||e,x=n.extra||n.data;if(x&&x.alarm){const key=(x.ids||[]).join(',')+'|'+(x.label||'');if(activeAlarmKey!==key){activeAlarmKey=key;ring(x.ids,x.label)}}};LN.addListener('localNotificationActionPerformed',f);LN.addListener('localNotificationReceived',f)}
-draw();sync();
+initSocial();draw();sync();

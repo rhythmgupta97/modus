@@ -1,1 +1,1 @@
-{"appId":"com.rhythm.habitforge","appName":"HabitForge","webDir":"www","android":{"backgroundColor":"#0a0618"}}
+{"appId":"com.rhythm.habitforge","appName":"HabitForge","webDir":"www","android":{"backgroundColor":"#0a0618"},"plugins":{"FirebaseAuthentication":{"providers":["google.com","phone"],"skipNativeAuth":true}}}

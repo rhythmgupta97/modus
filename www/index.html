@@ -19,6 +19,9 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .ghost{background:var(--c);padding:10px 14px;border-radius:14px;font-weight:600}
 .chip{display:inline-block;background:var(--c);border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:99px;margin:0 6px 8px 0;cursor:pointer}.chip.sel{background:var(--p);color:#150a30;font-weight:700}
 .warn{color:var(--o);font-size:13px;margin-top:8px}.m{color:var(--m);font-size:13px}
+.topbar{display:flex;align-items:center;justify-content:space-between;margin:0 0 18px}.brand{font-weight:800;letter-spacing:.3px;color:var(--g)}.topbar .row{gap:6px}.topbar .ghost{padding:8px 10px;font-size:12px}
+.socialmeta{display:flex;justify-content:space-between;align-items:center;color:var(--m);font-size:12px}.socialtype{text-transform:uppercase;letter-spacing:1px;color:var(--g);font-size:11px;margin-top:12px}.socialmeta time{text-align:right}.liked{color:#ff8aa8;background:rgba(255,138,168,.14)}
+textarea,select{width:100%;background:var(--c);border:1px solid rgba(255,255,255,.15);color:var(--t);padding:12px;border-radius:12px;font:inherit;margin:4px 0 12px}textarea{min-height:110px;resize:vertical}select option{background:#16102b}.sx [hidden]{display:none!important}.sx .row{margin:8px 0}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:rgba(14,8,30,.85);backdrop-filter:blur(20px);padding:8px 8px calc(8px + env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.1)}
 nav button{flex:1;background:none;padding:8px;border-radius:14px;color:var(--m);font-size:12px;transition:.25s}nav b{display:block;font-size:22px}nav .on{color:var(--t);background:var(--c);transform:translateY(-4px)}
 .fab{position:fixed;right:18px;bottom:96px;width:58px;height:58px;border-radius:50%;background:linear-gradient(135deg,var(--g),#2ee59d);color:#052;font-size:30px;box-shadow:0 8px 30px rgba(124,255,178,.45)}
@@ -35,4 +38,5 @@ label{font-size:13px;color:var(--m)}
 </style></head><body><div class="blob b1"></div><div class="blob b2"></div><main id="app"></main>
 <button class="fab" id="fab">+</button>
 <nav id="nav"></nav><div id="sh"></div><div id="ov"></div><canvas id="cv"></canvas>
+<script src="firebase-config.js"></script>
 <script src="app.js"></script></body></html>
