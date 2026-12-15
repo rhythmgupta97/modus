@@ -3,13 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "dependencies": {
-    "@capacitor/android": "^6.2.0",
-    "@capacitor/core": "^6.2.0",
-    "@capacitor/local-notifications": "^6.1.0"
+    "@capacitor-firebase/authentication": "^9.0.0",
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/local-notifications": "^9.0.0",
+    "firebase": "^13.5.1"
   },
   "devDependencies": {
-    "@capacitor/cli": "^6.2.0",
-    "esbuild": "^0.21.5"
+    "@capacitor/cli": "^9.2.0",
+    "esbuild": "^0.28.2"
   },
   "scripts": {
     "build": "esbuild src/app.js --bundle --minify --outfile=www/app.js"
